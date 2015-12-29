@@ -31,14 +31,15 @@ import (
 
 type Proxy struct {
 	ServerMap map[string]Server
-	Default   *Server
+	Fallback  *Server
+	Wildcard  *Server
 }
 
 func (c *Proxy) Get(host string) *Server {
 	if server, ok := c.ServerMap[host]; ok {
 		return &server
 	}
-	return c.Default
+	return c.Wildcard
 }
 
 func (c *Config) CreateProxy() Proxy {
@@ -49,8 +50,14 @@ func (c *Config) CreateProxy() Proxy {
 		}
 	}
 	for _, server := range c.Servers {
-		if server.Default {
-			ret.Default = &server
+		if server.Fallback {
+			ret.Fallback = &server
+			break
+		}
+	}
+	for _, server := range c.Servers {
+		if server.Wildcard {
+			ret.Wildcard = &server
 			break
 		}
 	}
@@ -84,16 +91,27 @@ func (s *Proxy) Handle(conn net.Conn) {
 		log.Printf("Error: %s", err)
 	}
 
-	hostname, _ := parser.GetHostname(data[:])
-	/* So, a failure in parsing just means we default it through */
-	proxy := s.Get(hostname)
-	if proxy == nil {
-		log.Printf("No default proxy")
-		conn.Close()
-		return
-	}
+	var proxy *Server
+	hostname, hostname_err := parser.GetHostname(data[:])
+	if hostname_err != nil {
+		proxy = s.Fallback
+		if proxy == nil {
+			log.Printf("No fallback proxy")
+			conn.Close()
+			return
+		}
 
-	log.Printf("Parsed Hostname: %s\n", hostname)
+		log.Printf("No SNI, using fallback proxy")
+	} else {
+		proxy = s.Get(hostname)
+		if proxy == nil {
+			log.Printf("No wildcard proxy")
+			conn.Close()
+			return
+		}
+
+		log.Printf("Parsed Hostname: %s\n", hostname)
+	}
 
 	clientConn, err := net.Dial("tcp", fmt.Sprintf(
 		"%s:%d", proxy.Host, proxy.Port,

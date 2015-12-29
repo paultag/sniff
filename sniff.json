@@ -5,7 +5,8 @@
     },
     "servers": [
         {
-            "default": false,
+            "fallback": false,
+            "wildcard": false,
             "host": "97.107.130.79",
             "names": [
                 "pault.ag",
