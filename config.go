@@ -36,10 +36,11 @@ type Bind struct {
 }
 
 type Server struct {
-	Default bool
-	Host    string
-	Names   []string
-	Port    int
+	Fallback bool
+	Wildcard bool
+	Host     string
+	Names    []string
+	Port     int
 }
 
 func LoadConfig(path string) (*Config, error) {
