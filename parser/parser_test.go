@@ -123,3 +123,27 @@ func TestGetSNBlock(t *testing.T) {
 	}
 	
 }
+
+// A Server Name extension whose declared length runs past the data must return an error, not panic.
+// GetSNBlock previously sliced data[index+4:endIndex] with an endIndex taken from the ClientHello, so a
+// crafted length (here 0xffff) panicked with "slice bounds out of range".
+func TestGetSNBlockLengthOverrun(t *testing.T) {
+	// extension length 7, then type 0x0000, name length 0xffff, 3 bytes of data
+	data := []byte{0x00, 0x07, 0x00, 0x00, 0xff, 0xff, 0x01, 0x02, 0x03}
+	if _, err := GetSNBlock(data); err == nil {
+		t.Fatal("expected an error for a Server Name length past the data, got nil")
+	}
+}
+
+// A full ClientHello whose SNI extension declares length 0xffff must be rejected without panicking.
+func TestGetHostnameMalformedDoesNotPanic(t *testing.T) {
+	h := []byte{0x16, 0x03, 0x01, 0x00, 0x40, 0x01, 0x00, 0x00, 0x3c, 0x03, 0x03}
+	h = append(h, make([]byte, 32)...)                                        // random
+	h = append(h, 0x00)                                                       // session id length 0
+	h = append(h, 0x00, 0x02, 0x13, 0x01)                                     // cipher suites
+	h = append(h, 0x01, 0x00)                                                 // compression methods
+	h = append(h, 0x00, 0x08, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00) // extensions: SNI, declared length 0xffff
+	if _, err := GetHostname(h); err == nil {
+		t.Fatal("expected an error for a malformed ClientHello, got nil")
+	}
+}

@@ -58,7 +58,10 @@ func GetSNIBlock(data []byte) ([]byte, error) {
 	index := 0
 
 	for {
-		if index >= len(data) {
+		// Need index..index+3 to read the entry header (2-byte length,
+		// 1-byte type) and the 2-byte name length that follows; a short
+		// block would otherwise index past the data and panic.
+		if index+3 >= len(data) {
 			break
 		}
 		length := lengthFromData(data, index)
@@ -66,6 +69,11 @@ func GetSNIBlock(data []byte) ([]byte, error) {
 		if data[index+2] == 0x00 { /* SNI */
 			sni := data[index+3:]
 			sniLength := lengthFromData(sni, 0)
+			if sniLength+2 > len(sni) {
+				return []byte{}, fmt.Errorf(
+					"SNI length exceeds the data",
+				)
+			}
 			return sni[2 : sniLength+2], nil
 		}
 		index = endIndex
@@ -96,6 +104,14 @@ func GetSNBlock(data []byte) ([]byte, error) {
 		length := lengthFromData(data, index+2)
 		endIndex := index + 4 + length
 		if data[index] == 0x00 && data[index+1] == 0x00 {
+			// endIndex is derived from a length in the (attacker-controlled)
+			// ClientHello; without this bound a declared length past the data
+			// panics with "slice bounds out of range".
+			if endIndex > len(data) {
+				return []byte{}, fmt.Errorf(
+					"Server Name extension length exceeds the data",
+				)
+			}
 			return data[index+4 : endIndex], nil
 		}
 
